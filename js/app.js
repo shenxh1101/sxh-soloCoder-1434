@@ -5,7 +5,8 @@ const App = (() => {
     highlightedLocation: null,
     pendingInbound: [],
     searchKeyword: '',
-    debounceTimer: null
+    debounceTimer: null,
+    viewFilter: 'all'
   };
 
   const init = () => {
@@ -45,10 +46,14 @@ const App = (() => {
   };
 
   const renderRacks = () => {
-    const racks = StorageManager.getRacks();
+    let racks = StorageManager.getRacks();
     const locations = StorageManager.getLocations();
     const container = document.getElementById('rackGrid');
     container.innerHTML = '';
+
+    if (state.viewFilter !== 'all') {
+      racks = racks.filter(r => StorageManager.getRackStatus(r.id) === state.viewFilter);
+    }
 
     const fragment = document.createDocumentFragment();
 
@@ -57,17 +62,45 @@ const App = (() => {
       rackElement.className = 'rack';
       rackElement.dataset.rackId = rack.id;
 
+      const rackStatus = StorageManager.getRackStatus(rack.id);
+      const rackUtil = StorageManager.getRackUtilization(rack.id);
+      const utilInfo = StorageManager.getUtilizationColor(rackUtil);
+
+      const statusBadge = {
+        full: { class: 'rack-status--full', label: '满仓', color: '#ef4444' },
+        empty: { class: 'rack-status--empty', label: '空仓', color: '#10b981' },
+        lowstock: { class: 'rack-status--lowstock', label: '预警', color: '#dc2626' },
+        normal: { class: 'rack-status--normal', label: '正常', color: utilInfo.color }
+      }[rackStatus];
+
       const rackHeader = document.createElement('div');
       rackHeader.className = 'rack__header';
       rackHeader.innerHTML = `
-        <span class="rack__name">${escapeHtml(rack.name)} 货架</span>
+        <div class="rack__title">
+          <span class="rack__name">${escapeHtml(rack.name)} 货架</span>
+          <span class="rack-status ${statusBadge.class}" style="background: ${statusBadge.color}">
+            ${statusBadge.label} ${rackUtil.toFixed(0)}%
+          </span>
+        </div>
         <div class="rack__actions">
-          <button class="btn btn--small btn--danger" data-action="delete-rack" data-rack-id="${rack.id}" title="删除货架">
+          <button class="btn btn--small rack__action-btn" data-action="edit-rack" data-rack-id="${rack.id}" title="编辑货架">
+            ✏️
+          </button>
+          <button class="btn btn--small btn--danger rack__action-btn" data-action="delete-rack" data-rack-id="${rack.id}" title="删除货架">
             ×
           </button>
         </div>
       `;
       rackElement.appendChild(rackHeader);
+
+      if (state.currentView === 'heatmap') {
+        const rackBar = document.createElement('div');
+        rackBar.className = 'rack-util-bar';
+        rackBar.innerHTML = `
+          <div class="rack-util-bar__fill" style="width: ${rackUtil}%; background: ${utilInfo.color}"></div>
+        `;
+        rackElement.appendChild(rackBar);
+      }
 
       const rackLocations = locations
         .filter(l => l.rackId === rack.id)
@@ -88,10 +121,16 @@ const App = (() => {
     if (racks.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'empty-state';
+      const msg = state.viewFilter === 'all' 
+        ? '还没有货架'
+        : { full: '没有接近满仓的货架', empty: '没有接近空仓的货架', lowstock: '没有低库存的货架' }[state.viewFilter];
+      const hint = state.viewFilter === 'all'
+        ? '点击"货架管理"添加第一个货架'
+        : '试试切换其他筛选条件';
       empty.innerHTML = `
         <div class="empty-state__icon">📦</div>
-        <div class="empty-state__text">还没有货架</div>
-        <div class="empty-state__hint">点击"货架管理"添加第一个货架</div>
+        <div class="empty-state__text">${msg}</div>
+        <div class="empty-state__hint">${hint}</div>
       `;
       fragment.appendChild(empty);
     }
@@ -268,8 +307,10 @@ const App = (() => {
     const utilization = StorageManager.getLocationUtilization(locationId);
     const utilInfo = StorageManager.getUtilizationColor(utilization);
 
-    const container = document.getElementById('locationDetail');
-    container.innerHTML = `
+    const panelEl = document.getElementById('locationDetail');
+    const detailContainer = panelEl.querySelector('.detail');
+
+    detailContainer.innerHTML = `
       <div class="detail__header">
         <h3>${escapeHtml(location.name)}</h3>
         <span class="detail__util" style="color: ${utilInfo.color}">
@@ -295,8 +336,11 @@ const App = (() => {
                 </div>
               </div>
               <div class="detail-product__actions">
-                <button class="btn btn--small btn--primary" data-action="outbound" data-product-id="${p.id}">
+                <button class="btn btn--small btn--primary" data-action="outbound" data-product-id="${p.id}" title="出库">
                   出库
+                </button>
+                <button class="btn btn--small btn--accent" data-action="transfer" data-product-id="${p.id}" title="调拨">
+                  调拨
                 </button>
               </div>
             </div>
@@ -305,14 +349,21 @@ const App = (() => {
       </div>
     `;
 
-    container.querySelectorAll('[data-action="outbound"]').forEach(btn => {
+    detailContainer.querySelectorAll('[data-action="outbound"]').forEach(btn => {
       btn.addEventListener('click', () => {
         const productId = btn.dataset.productId;
         showOutboundModal(productId);
       });
     });
 
-    container.style.display = 'block';
+    detailContainer.querySelectorAll('[data-action="transfer"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const productId = btn.dataset.productId;
+        showTransferModal(productId);
+      });
+    });
+
+    panelEl.style.display = 'block';
   };
 
   const hideLocationDetail = () => {
@@ -455,32 +506,156 @@ const App = (() => {
     });
   };
 
-  const showRackModal = () => {
+  const showTransferModal = (productId) => {
+    const product = StorageManager.getProducts().find(p => p.id === productId);
+    if (!product) return;
+
+    const sourceLocation = StorageManager.getLocationById(product.locationId);
+    const allLocations = StorageManager.getLocations();
+    const targetOptions = allLocations
+      .filter(l => l.id !== product.locationId)
+      .map(l => `<option value="${l.id}">${escapeHtml(l.name)}</option>`)
+      .join('');
+
     const modal = document.createElement('div');
     modal.className = 'modal-overlay';
     modal.innerHTML = `
       <div class="modal">
         <div class="modal__header">
-          <h3>新增货架</h3>
+          <h3>库内调拨</h3>
           <button class="modal__close" data-action="close">×</button>
         </div>
         <div class="modal__body">
           <div class="form-group">
-            <label>货架名称 *</label>
-            <input type="text" id="rackName" class="input" placeholder="例如：A01" maxlength="10">
+            <label>产品名称</label>
+            <div class="form-value">${escapeHtml(product.name)}</div>
+          </div>
+          ${product.spec ? `
+            <div class="form-group">
+              <label>规格型号</label>
+              <div class="form-value">${escapeHtml(product.spec)}</div>
+            </div>
+          ` : ''}
+          <div class="form-group">
+            <label>原货位</label>
+            <div class="form-value" style="color: var(--color-danger)">${escapeHtml(sourceLocation.name)}</div>
           </div>
           <div class="form-group">
-            <label>货架层数 *</label>
-            <input type="number" id="rackLayers" class="input" min="1" max="20" value="5" placeholder="1-20">
+            <label>当前库存</label>
+            <div class="form-value">${product.quantity} 件</div>
           </div>
           <div class="form-group">
-            <label>每层容量（件）*</label>
-            <input type="number" id="rackCapacity" class="input" min="10" max="1000" value="100" placeholder="10-1000">
+            <label>目标货位 *</label>
+            <select id="targetLocation" class="input">
+              ${targetOptions}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>调拨数量 *</label>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <input type="number" id="transferQty" class="input" min="1" max="${product.quantity}" value="${product.quantity}" placeholder="请输入调拨数量">
+              <button type="button" class="btn btn--small" id="fillAllBtn" style="white-space: nowrap;">全部</button>
+            </div>
           </div>
         </div>
         <div class="modal__footer">
           <button class="btn btn--default" data-action="close">取消</button>
-          <button class="btn btn--primary" data-action="confirm">确认添加</button>
+          <button class="btn btn--primary" data-action="confirm">确认调拨</button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    const targetLocationEl = modal.querySelector('#targetLocation');
+    const transferQtyEl = modal.querySelector('#transferQty');
+    const fillAllBtn = modal.querySelector('#fillAllBtn');
+
+    if (fillAllBtn) {
+      fillAllBtn.addEventListener('click', () => {
+        transferQtyEl.value = product.quantity;
+      });
+    }
+
+    modal.querySelectorAll('[data-action="close"]').forEach(btn => {
+      btn.addEventListener('click', () => modal.remove());
+    });
+
+    modal.querySelector('[data-action="confirm"]').addEventListener('click', () => {
+      const targetLocationId = targetLocationEl.value;
+      const qty = parseInt(transferQtyEl.value);
+
+      if (!targetLocationId) {
+        showToast('请选择目标货位', 'error');
+        return;
+      }
+      if (qty <= 0 || qty > product.quantity) {
+        showToast('请输入有效的调拨数量', 'error');
+        return;
+      }
+
+      const result = StorageManager.transferProduct(productId, targetLocationId, qty);
+      if (result.success) {
+        render();
+        renderWarningList();
+        if (state.selectedLocation) {
+          showLocationDetail(state.selectedLocation);
+        }
+        const targetLoc = StorageManager.getLocationById(targetLocationId);
+        showToast(`调拨成功！${qty} 件已调至 ${targetLoc.name}`, 'success');
+        modal.remove();
+      } else {
+        showToast(result.message, 'error');
+      }
+    });
+
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) modal.remove();
+    });
+  };
+
+  const showRackModal = (rackId = null) => {
+    const isEdit = !!rackId;
+    let rack = null;
+    if (isEdit) {
+      rack = StorageManager.getRacks().find(r => r.id === rackId);
+      if (!rack) return;
+    }
+
+    const suggestedName = isEdit ? rack.name : StorageManager.generateRackName();
+
+    const modal = document.createElement('div');
+    modal.className = 'modal-overlay';
+    modal.innerHTML = `
+      <div class="modal">
+        <div class="modal__header">
+          <h3>${isEdit ? '编辑货架' : '新增货架'}</h3>
+          <button class="modal__close" data-action="close">×</button>
+        </div>
+        <div class="modal__body">
+          <div class="form-group">
+            <label>货架名称 * ${!isEdit ? '<span style="color: var(--color-text-muted); font-weight: normal; font-size: 12px;">（已自动填写不重复的编号，可修改）</span>' : ''}</label>
+            <input type="text" id="rackName" class="input" value="${escapeHtml(suggestedName)}" maxlength="10" placeholder="例如：A01">
+          </div>
+          <div class="form-group">
+            <label>货架层数 * <span style="color: var(--color-text-muted); font-weight: normal; font-size: 12px;">（1-20层）</span></label>
+            <input type="number" id="rackLayers" class="input" min="1" max="20" value="${isEdit ? rack.layers : 5}" placeholder="1-20">
+          </div>
+          <div class="form-group">
+            <label>每层容量（件）* <span style="color: var(--color-text-muted); font-weight: normal; font-size: 12px;">（10-1000件）</span></label>
+            <input type="number" id="rackCapacity" class="input" min="10" max="1000" value="${isEdit ? rack.capacityPerLayer : 100}" placeholder="10-1000">
+          </div>
+          ${isEdit ? `
+            <div class="form-tip" style="padding: 10px 12px; background: #fffbeb; border-left: 3px solid #f59e0b; border-radius: 6px; font-size: 12px; color: #92400e;">
+              ⚠️ 修改名称会自动更新所有货位名称和库存关联；<br>
+              ⚠️ 增加层数会自动新增空货位；<br>
+              ⚠️ 减少层数时，被删除层需先清空库存。
+            </div>
+          ` : ''}
+        </div>
+        <div class="modal__footer">
+          <button class="btn btn--default" data-action="close">取消</button>
+          <button class="btn btn--primary" data-action="confirm">${isEdit ? '保存修改' : '确认添加'}</button>
         </div>
       </div>
     `;
@@ -509,10 +684,169 @@ const App = (() => {
         return;
       }
 
-      StorageManager.addRack({ name, layers, capacityPerLayer: capacity });
-      render();
-      showToast('货架添加成功！', 'success');
+      let result;
+      if (isEdit) {
+        result = StorageManager.editRack(rackId, { name, layers, capacityPerLayer: capacity });
+      } else {
+        result = StorageManager.addRack({ name, layers, capacityPerLayer: capacity });
+      }
+
+      if (result.success) {
+        render();
+        renderWarningList();
+        showToast(isEdit ? '货架修改成功！' : '货架添加成功！', 'success');
+        modal.remove();
+      } else {
+        showToast(result.message, 'error');
+      }
+    });
+
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) modal.remove();
+    });
+  };
+
+  const showRackManager = () => {
+    const racks = StorageManager.getRacks();
+    const locations = StorageManager.getLocations();
+    const products = StorageManager.getProducts();
+
+    const modal = document.createElement('div');
+    modal.className = 'modal-overlay';
+    modal.innerHTML = `
+      <div class="modal modal--large">
+        <div class="modal__header">
+          <h3>货架管理</h3>
+          <button class="modal__close" data-action="close">×</button>
+        </div>
+        <div class="modal__body">
+          <div style="margin-bottom: 16px;">
+            <button class="btn btn--accent" id="addNewRackBtn">
+              <span class="btn__icon">➕</span> 新增货架
+            </button>
+          </div>
+          <div class="rack-manager-list">
+            ${racks.length === 0 ? '<div class="empty-hint">还没有货架，点击上方按钮新增</div>' : ''}
+            ${racks.map(r => {
+              const rackLocations = locations.filter(l => l.rackId === r.id);
+              const rackProductCount = rackLocations.reduce((sum, l) => {
+                return sum + products.filter(p => p.locationId === l.id).reduce((s, p) => s + p.quantity, 0);
+              }, 0);
+              const util = StorageManager.getRackUtilization(r.id).toFixed(1);
+              return `
+                <div class="rack-manager-item">
+                  <div class="rack-manager-item__main">
+                    <div class="rack-manager-item__name">${escapeHtml(r.name)} 货架</div>
+                    <div class="rack-manager-item__meta">
+                      <span>${r.layers} 层</span>
+                      <span>${r.capacityPerLayer}件/层</span>
+                      <span>库存 ${rackProductCount} 件</span>
+                      <span>利用率 ${util}%</span>
+                    </div>
+                  </div>
+                  <div class="rack-manager-item__actions">
+                    <button class="btn btn--small rack-manager-item__edit" data-rack-id="${r.id}">
+                      ✏️ 编辑
+                    </button>
+                    <button class="btn btn--small btn--danger rack-manager-item__delete" data-rack-id="${r.id}">
+                      🗑️ 删除
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+        <div class="modal__footer">
+          <button class="btn btn--default" data-action="close">关闭</button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    modal.querySelectorAll('[data-action="close"]').forEach(btn => {
+      btn.addEventListener('click', () => modal.remove());
+    });
+
+    modal.querySelector('#addNewRackBtn').addEventListener('click', () => {
       modal.remove();
+      showRackModal();
+    });
+
+    modal.querySelectorAll('.rack-manager-item__edit').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const rackId = btn.dataset.rackId;
+        modal.remove();
+        showRackModal(rackId);
+      });
+    });
+
+    modal.querySelectorAll('.rack-manager-item__delete').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const rackId = btn.dataset.rackId;
+        deleteRack(rackId);
+      });
+    });
+
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) modal.remove();
+    });
+  };
+
+  const showTransferHistory = () => {
+    const records = StorageManager.getTransferRecords();
+
+    const formatDate = (ts) => {
+      const d = new Date(ts);
+      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}`;
+    };
+
+    const modal = document.createElement('div');
+    modal.className = 'modal-overlay';
+    modal.innerHTML = `
+      <div class="modal modal--large">
+        <div class="modal__header">
+          <h3>调拨历史记录</h3>
+          <button class="modal__close" data-action="close">×</button>
+        </div>
+        <div class="modal__body">
+          ${records.length === 0 ? '<div class="empty-hint">暂无调拨记录</div>' : `
+            <div class="transfer-history">
+              <div class="transfer-history__header">
+                <span>时间</span>
+                <span>产品</span>
+                <span>数量</span>
+                <span>原货位</span>
+                <span>→</span>
+                <span>目标货位</span>
+              </div>
+              ${records.map(r => `
+                <div class="transfer-history__row">
+                  <span class="transfer-history__time">${formatDate(r.createdAt)}</span>
+                  <span class="transfer-history__product">
+                    <div>${escapeHtml(r.productName)}</div>
+                    ${r.spec ? `<small style="color: var(--color-text-muted)">${escapeHtml(r.spec)}</small>` : ''}
+                  </span>
+                  <span class="transfer-history__qty">${r.quantity}</span>
+                  <span class="transfer-history__source">${escapeHtml(r.sourceLocationName)}</span>
+                  <span>→</span>
+                  <span class="transfer-history__target">${escapeHtml(r.targetLocationName)}</span>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+        <div class="modal__footer">
+          <button class="btn btn--default" data-action="close">关闭</button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    modal.querySelectorAll('[data-action="close"]').forEach(btn => {
+      btn.addEventListener('click', () => modal.remove());
     });
 
     modal.addEventListener('click', (e) => {
@@ -589,12 +923,21 @@ const App = (() => {
     render();
   };
 
+  const setViewFilter = (filter) => {
+    state.viewFilter = filter;
+    document.querySelectorAll('#viewFilter .filter-btn').forEach(btn => {
+      btn.classList.toggle('filter-btn--active', btn.dataset.filter === filter);
+    });
+    render();
+  };
+
   const deleteRack = (rackId) => {
     if (!confirm('确定要删除这个货架吗？')) return;
 
     const result = StorageManager.deleteRack(rackId);
     if (result.success) {
       render();
+      renderWarningList();
       showToast('货架已删除', 'success');
     } else {
       showToast(result.message, 'error');
@@ -639,7 +982,13 @@ const App = (() => {
 
     document.getElementById('toggleHeatmap').addEventListener('click', toggleHeatmap);
 
-    document.getElementById('addRackBtn').addEventListener('click', showRackModal);
+    document.querySelectorAll('#viewFilter .filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        setViewFilter(btn.dataset.filter);
+      });
+    });
+
+    document.getElementById('addRackBtn').addEventListener('click', showRackManager);
 
     document.getElementById('exportPrintBtn').addEventListener('click', () => {
       ExportManager.exportToPrint();
@@ -649,13 +998,23 @@ const App = (() => {
       ExportManager.exportToCSV();
     });
 
+    document.getElementById('viewTransferBtn').addEventListener('click', showTransferHistory);
+
     document.getElementById('closeDetailBtn').addEventListener('click', hideLocationDetail);
 
     document.addEventListener('click', (e) => {
       const deleteBtn = e.target.closest('[data-action="delete-rack"]');
       if (deleteBtn) {
+        e.stopPropagation();
         const rackId = deleteBtn.dataset.rackId;
         deleteRack(rackId);
+      }
+
+      const editBtn = e.target.closest('[data-action="edit-rack"]');
+      if (editBtn) {
+        e.stopPropagation();
+        const rackId = editBtn.dataset.rackId;
+        showRackModal(rackId);
       }
     });
   };

@@ -7,6 +7,7 @@ const Storage = (() => {
     PRODUCTS: 'products',
     INBOUND_RECORDS: 'inbound_records',
     OUTBOUND_RECORDS: 'outbound_records',
+    TRANSFER_RECORDS: 'transfer_records',
     PENDING_INBOUND: 'pending_inbound',
     SETTINGS: 'settings'
   };

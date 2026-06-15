@@ -1,7 +1,32 @@
 const StorageManager = (() => {
+  const generateRackName = () => {
+    const racks = Storage.loadData(Storage.KEYS.RACKS, []);
+    const existingNames = racks.map(r => r.name);
+    
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    for (let li = 0; li < letters.length; li++) {
+      for (let num = 1; num <= 99; num++) {
+        const candidate = `${letters[li]}${String(num).padStart(2, '0')}`;
+        if (!existingNames.includes(candidate)) {
+          return candidate;
+        }
+      }
+    }
+    return `RACK${Date.now().toString().slice(-4)}`;
+  };
+
+  const checkRackNameExists = (name, excludeId = null) => {
+    const racks = Storage.loadData(Storage.KEYS.RACKS, []);
+    return racks.some(r => r.name === name && r.id !== excludeId);
+  };
+
   const addRack = (rackData) => {
     const racks = Storage.loadData(Storage.KEYS.RACKS, []);
     const locations = Storage.loadData(Storage.KEYS.LOCATIONS, []);
+
+    if (checkRackNameExists(rackData.name)) {
+      return { success: false, message: '货架名称已存在，请换一个名称' };
+    }
 
     const rack = {
       id: Storage.generateId('rack'),
@@ -16,7 +41,7 @@ const StorageManager = (() => {
 
     for (let layer = 1; layer <= rack.layers; layer++) {
       const location = {
-        id: `loc_${rack.name}_${layer}`,
+        id: `loc_${rack.id}_${layer}`,
         rackId: rack.id,
         layer: layer,
         name: `${rack.name}-第${layer}层`,
@@ -29,7 +54,94 @@ const StorageManager = (() => {
     Storage.saveData(Storage.KEYS.RACKS, racks);
     Storage.saveData(Storage.KEYS.LOCATIONS, locations);
 
-    return { rack, locations: locations.filter(l => l.rackId === rack.id) };
+    return { success: true, rack, locations: locations.filter(l => l.rackId === rack.id) };
+  };
+
+  const editRack = (rackId, updates) => {
+    const racks = Storage.loadData(Storage.KEYS.RACKS, []);
+    const locations = Storage.loadData(Storage.KEYS.LOCATIONS, []);
+    const products = Storage.loadData(Storage.KEYS.PRODUCTS, []);
+
+    const rackIndex = racks.findIndex(r => r.id === rackId);
+    if (rackIndex === -1) {
+      return { success: false, message: '货架不存在' };
+    }
+
+    const oldRack = racks[rackIndex];
+
+    if (updates.name && updates.name !== oldRack.name) {
+      if (checkRackNameExists(updates.name, rackId)) {
+        return { success: false, message: '货架名称已存在，请换一个名称' };
+      }
+    }
+
+    const newLayers = updates.layers !== undefined ? parseInt(updates.layers) : oldRack.layers;
+    const newCapacity = updates.capacityPerLayer !== undefined ? parseInt(updates.capacityPerLayer) : oldRack.capacityPerLayer;
+    const newName = updates.name || oldRack.name;
+
+    if (newLayers < 1 || newLayers > 20) {
+      return { success: false, message: '层数需在 1-20 之间' };
+    }
+
+    if (newLayers < oldRack.layers) {
+      const oldLocationIds = locations
+        .filter(l => l.rackId === rackId && l.layer > newLayers)
+        .map(l => l.id);
+      const hasProductsInRemoved = products.some(p => oldLocationIds.includes(p.locationId));
+      if (hasProductsInRemoved) {
+        return { success: false, message: '减少层数后，被删除的层还有库存，请先清空货物' };
+      }
+    }
+
+    racks[rackIndex] = {
+      ...oldRack,
+      name: newName,
+      layers: newLayers,
+      capacityPerLayer: newCapacity
+    };
+
+    let newLocations = locations.filter(l => l.rackId !== rackId);
+    const oldRackLocations = locations.filter(l => l.rackId === rackId);
+
+    for (let layer = 1; layer <= newLayers; layer++) {
+      const oldLocation = oldRackLocations.find(l => l.layer === layer);
+      if (oldLocation) {
+        newLocations.push({
+          ...oldLocation,
+          name: `${newName}-第${layer}层`,
+          capacity: newCapacity
+        });
+      } else {
+        newLocations.push({
+          id: `loc_${rackId}_${layer}`,
+          rackId: rackId,
+          layer: layer,
+          name: `${newName}-第${layer}层`,
+          capacity: newCapacity,
+          products: []
+        });
+      }
+    }
+
+    const oldLocationIdMap = {};
+    oldRackLocations.forEach(oldLoc => {
+      const newLoc = newLocations.find(l => l.rackId === rackId && l.layer === oldLoc.layer);
+      if (newLoc) {
+        oldLocationIdMap[oldLoc.id] = newLoc.id;
+      }
+    });
+
+    products.forEach(p => {
+      if (oldLocationIdMap[p.locationId]) {
+        p.locationId = oldLocationIdMap[p.locationId];
+      }
+    });
+
+    Storage.saveData(Storage.KEYS.RACKS, racks);
+    Storage.saveData(Storage.KEYS.LOCATIONS, newLocations);
+    Storage.saveData(Storage.KEYS.PRODUCTS, products);
+
+    return { success: true, rack: racks[rackIndex] };
   };
 
   const updateRack = (rackId, updates) => {
@@ -174,6 +286,94 @@ const StorageManager = (() => {
     return { success: true, product: removed ? null : product, record, removed };
   };
 
+  const transferProduct = (productId, targetLocationId, quantity) => {
+    const products = getProducts();
+    const locations = getLocations();
+    const transferRecords = Storage.loadData(Storage.KEYS.TRANSFER_RECORDS, []);
+
+    const productIndex = products.findIndex(p => p.id === productId);
+    if (productIndex === -1) {
+      return { success: false, message: '产品不存在' };
+    }
+
+    const product = products[productIndex];
+    const qty = parseInt(quantity);
+
+    if (qty <= 0) {
+      return { success: false, message: '请输入有效的调拨数量' };
+    }
+    if (qty > product.quantity) {
+      return { success: false, message: '调拨数量大于当前库存' };
+    }
+
+    const targetLocation = locations.find(l => l.id === targetLocationId);
+    if (!targetLocation) {
+      return { success: false, message: '目标货位不存在' };
+    }
+    if (targetLocation.id === product.locationId) {
+      return { success: false, message: '目标货位与原货位相同' };
+    }
+
+    const sourceLocation = locations.find(l => l.id === product.locationId);
+
+    product.quantity -= qty;
+    product.updatedAt = Date.now();
+
+    let sourceRemoved = false;
+    if (product.quantity <= 0) {
+      products.splice(productIndex, 1);
+      sourceRemoved = true;
+    }
+
+    const existingInTarget = products.find(
+      p => p.name === product.name &&
+           p.spec === product.spec &&
+           p.locationId === targetLocationId
+    );
+
+    if (existingInTarget) {
+      existingInTarget.quantity += qty;
+      existingInTarget.updatedAt = Date.now();
+    } else {
+      const newProduct = {
+        id: Storage.generateId('prod'),
+        name: product.name,
+        spec: product.spec,
+        quantity: qty,
+        locationId: targetLocationId,
+        warnThreshold: product.warnThreshold,
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      };
+      products.push(newProduct);
+    }
+
+    const record = {
+      id: Storage.generateId('trans'),
+      productId: product.id,
+      productName: product.name,
+      spec: product.spec,
+      quantity: qty,
+      sourceLocationId: product.locationId,
+      sourceLocationName: sourceLocation ? sourceLocation.name : '未知',
+      targetLocationId: targetLocationId,
+      targetLocationName: targetLocation.name,
+      operator: 'system',
+      createdAt: Date.now()
+    };
+    transferRecords.push(record);
+
+    Storage.saveData(Storage.KEYS.PRODUCTS, products);
+    Storage.saveData(Storage.KEYS.TRANSFER_RECORDS, transferRecords);
+
+    return { success: true, record };
+  };
+
+  const getTransferRecords = () => {
+    const records = Storage.loadData(Storage.KEYS.TRANSFER_RECORDS, []);
+    return records.sort((a, b) => b.createdAt - a.createdAt);
+  };
+
   const searchProducts = (keyword) => {
     if (!keyword || keyword.trim() === '') {
       return [];
@@ -223,6 +423,25 @@ const StorageManager = (() => {
     return Math.min(100, (totalQuantity / location.capacity) * 100);
   };
 
+  const getRackUtilization = (rackId) => {
+    const locations = getLocations().filter(l => l.rackId === rackId);
+    if (locations.length === 0) return 0;
+
+    const totalUtil = locations.reduce((sum, l) => sum + getLocationUtilization(l.id), 0);
+    return totalUtil / locations.length;
+  };
+
+  const getRackStatus = (rackId) => {
+    const util = getRackUtilization(rackId);
+    const locations = getLocations().filter(l => l.rackId === rackId);
+    const lowStock = locations.some(l => hasLowStock(l.id));
+
+    if (lowStock) return 'lowstock';
+    if (util >= 85) return 'full';
+    if (util <= 20) return 'empty';
+    return 'normal';
+  };
+
   const getUtilizationColor = (utilization) => {
     if (utilization < 30) return { color: '#10b981', label: '空闲' };
     if (utilization < 70) return { color: '#f59e0b', label: '适中' };
@@ -236,7 +455,10 @@ const StorageManager = (() => {
   };
 
   return {
+    generateRackName,
+    checkRackNameExists,
     addRack,
+    editRack,
     updateRack,
     deleteRack,
     getRacks,
@@ -246,9 +468,13 @@ const StorageManager = (() => {
     getProductsByLocation,
     addProduct,
     removeProduct,
+    transferProduct,
+    getTransferRecords,
     searchProducts,
     getLowStockProducts,
     getLocationUtilization,
+    getRackUtilization,
+    getRackStatus,
     getUtilizationColor,
     hasLowStock
   };

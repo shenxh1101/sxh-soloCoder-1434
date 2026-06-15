@@ -40,6 +40,12 @@
         <button class="btn" id="toggleHeatmap">
           <span class="btn__icon">🔥</span> 热力图
         </button>
+        <div class="view-filter" id="viewFilter">
+          <button class="filter-btn filter-btn--active" data-filter="all">全部</button>
+          <button class="filter-btn" data-filter="full">接近满仓</button>
+          <button class="filter-btn" data-filter="empty">接近空仓</button>
+          <button class="filter-btn" data-filter="lowstock">低库存</button>
+        </div>
         <div class="dropdown">
           <button class="btn btn--primary">
             <span class="btn__icon">📤</span> 导出 ▾
@@ -51,10 +57,13 @@
             <button class="dropdown__item" id="exportCsvBtn">
               <span>📊</span> 导出 CSV
             </button>
+            <button class="dropdown__item" id="viewTransferBtn">
+              <span>📋</span> 调拨历史
+            </button>
           </div>
         </div>
         <button class="btn btn--accent" id="addRackBtn">
-          <span class="btn__icon">➕</span> 货架管理
+          <span class="btn__icon">⚙️</span> 货架管理
         </button>
       </div>
     </header>

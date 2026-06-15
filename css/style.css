@@ -1247,3 +1247,251 @@ body {
   .header__right .btn { padding: 8px 12px; font-size: 12px; }
   .logo__text p { display: none; }
 }
+
+/* ===== 新增功能样式 ===== */
+
+/* 视图筛选 */
+.view-filter {
+  display: flex;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: var(--radius-md);
+  padding: 3px;
+  gap: 2px;
+}
+
+.filter-btn {
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.8);
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: var(--transition-fast);
+  white-space: nowrap;
+}
+
+.filter-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: white;
+}
+
+.filter-btn--active {
+  background: var(--color-accent);
+  color: var(--color-primary-dark);
+  font-weight: 600;
+}
+
+.filter-btn--active:hover {
+  background: var(--color-accent-hover);
+  color: var(--color-primary-dark);
+}
+
+/* 货架标题区域 */
+.rack__title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rack-status {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 10px;
+  color: white;
+  font-family: var(--font-display);
+  letter-spacing: 0.5px;
+}
+
+.rack__action-btn {
+  padding: 3px 8px;
+  font-size: 14px;
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.rack__action-btn:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+/* 货架利用率进度条 */
+.rack-util-bar {
+  height: 6px;
+  background: rgba(0, 0, 0, 0.1);
+  margin: 0 16px;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.rack-util-bar__fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.5s ease;
+}
+
+/* 产品操作按钮 */
+.detail-product__actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* 大模态框 */
+.modal--large {
+  max-width: 720px;
+}
+
+/* 货架管理列表 */
+.rack-manager-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rack-manager-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px;
+  background: var(--color-surface-alt);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  transition: var(--transition-fast);
+}
+
+.rack-manager-item:hover {
+  border-color: var(--color-primary);
+  background: #eef2ff;
+}
+
+.rack-manager-item__main {
+  flex: 1;
+}
+
+.rack-manager-item__name {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-primary);
+  margin-bottom: 6px;
+  font-family: var(--font-display);
+  letter-spacing: 0.5px;
+}
+
+.rack-manager-item__meta {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.rack-manager-item__meta span {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  background: var(--color-surface);
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+.rack-manager-item__actions {
+  display: flex;
+  gap: 8px;
+  margin-left: 12px;
+}
+
+.rack-manager-item__edit {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: white;
+}
+
+.rack-manager-item__edit:hover {
+  background: var(--color-primary-dark);
+  border-color: var(--color-primary-dark);
+}
+
+/* 调拨历史表格 */
+.transfer-history {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.transfer-history__header {
+  display: grid;
+  grid-template-columns: 1.5fr 1.5fr 0.6fr 1.2fr 0.3fr 1.2fr;
+  gap: 10px;
+  padding: 12px 16px;
+  background: var(--color-primary);
+  color: white;
+  font-size: 12px;
+  font-weight: 600;
+  align-items: center;
+}
+
+.transfer-history__row {
+  display: grid;
+  grid-template-columns: 1.5fr 1.5fr 0.6fr 1.2fr 0.3fr 1.2fr;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 12px;
+  align-items: center;
+  transition: var(--transition-fast);
+}
+
+.transfer-history__row:last-child {
+  border-bottom: none;
+}
+
+.transfer-history__row:hover {
+  background: var(--color-surface-alt);
+}
+
+.transfer-history__time {
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+.transfer-history__product div {
+  font-weight: 500;
+  color: var(--color-text);
+  margin-bottom: 2px;
+}
+
+.transfer-history__qty {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-primary);
+  text-align: center;
+}
+
+.transfer-history__source {
+  color: var(--color-danger);
+  font-weight: 500;
+}
+
+.transfer-history__row span:nth-child(5) {
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+.transfer-history__target {
+  color: var(--color-success);
+  font-weight: 500;
+}
+
+@media (max-width: 640px) {
+  .transfer-history__header,
+  .transfer-history__row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .transfer-history__header span:nth-child(n+3),
+  .transfer-history__row span:nth-child(n+3) {
+    display: none;
+  }
+  .view-filter { display: none; }
+}
