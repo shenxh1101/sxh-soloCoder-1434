@@ -1,0 +1,83 @@
+@media print {
+  body {
+    background: white !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .app,
+  .header,
+  .sidebar,
+  .right-panel,
+  .content__stats,
+  .rack__actions,
+  .location__products,
+  .btn,
+  .toast,
+  .modal-overlay {
+    display: none !important;
+  }
+
+  .content {
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  .content__header {
+    margin-bottom: 20px !important;
+  }
+
+  .content__header h2 {
+    font-size: 28px !important;
+    color: #000 !important;
+  }
+
+  .rack-grid {
+    display: block !important;
+  }
+
+  .rack {
+    page-break-inside: avoid !important;
+    box-shadow: none !important;
+    border: 1px solid #ccc !important;
+    margin-bottom: 20px !important;
+  }
+
+  .rack__header {
+    background: #333 !important;
+    color: white !important;
+    padding: 10px 15px !important;
+  }
+
+  .rack__name {
+    font-size: 16px !important;
+    color: white !important;
+  }
+
+  .rack__locations {
+    display: block !important;
+    padding: 10px !important;
+  }
+
+  .location {
+    page-break-inside: avoid !important;
+    box-shadow: none !important;
+    border: 1px solid #ddd !important;
+    margin-bottom: 8px !important;
+    padding: 8px 12px !important;
+  }
+
+  .location__name {
+    font-weight: bold !important;
+    color: #000 !important;
+  }
+
+  .location__empty {
+    color: #999 !important;
+  }
+
+  .location--warning {
+    border-color: #ef4444 !important;
+    background: #fef2f2 !important;
+  }
+}

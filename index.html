@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>五金仓库货架管理系统</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/print.css" media="print">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Oswald:wght@500;600&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="app">
+    <!-- 顶部工具栏 -->
+    <header class="header">
+      <div class="header__left">
+        <div class="logo">
+          <span class="logo__icon">🔧</span>
+          <div class="logo__text">
+            <h1>五金仓库管理系统</h1>
+            <p>Warehouse Management System</p>
+          </div>
+        </div>
+      </div>
+      
+      <div class="header__center">
+        <div class="search-box">
+          <span class="search-box__icon">🔍</span>
+          <input type="text" id="searchInput" class="search-box__input" placeholder="搜索产品名称快速定位货位...">
+        </div>
+        <div class="search-results" id="searchResults">
+          <div class="search-hint">
+            输入产品名称搜索，快速定位货位
+          </div>
+        </div>
+      </div>
+
+      <div class="header__right">
+        <button class="btn" id="toggleHeatmap">
+          <span class="btn__icon">🔥</span> 热力图
+        </button>
+        <div class="dropdown">
+          <button class="btn btn--primary">
+            <span class="btn__icon">📤</span> 导出 ▾
+          </button>
+          <div class="dropdown__menu">
+            <button class="dropdown__item" id="exportPrintBtn">
+              <span>🖨️</span> 打印清单
+            </button>
+            <button class="dropdown__item" id="exportCsvBtn">
+              <span>📊</span> 导出 CSV
+            </button>
+          </div>
+        </div>
+        <button class="btn btn--accent" id="addRackBtn">
+          <span class="btn__icon">➕</span> 货架管理
+        </button>
+      </div>
+    </header>
+
+    <div class="main">
+      <!-- 左侧边栏 -->
+      <aside class="sidebar">
+        <div class="sidebar__section">
+          <h3 class="sidebar__title">
+            <span class="sidebar__icon">⚠️</span>
+            库存预警
+            <span class="sidebar__badge">0</span>
+          </h3>
+          <div class="warning-list" id="warningList"></div>
+        </div>
+
+        <div class="sidebar__section sidebar__section--legend">
+          <h3 class="sidebar__title">
+            <span class="sidebar__icon">🎨</span>
+            热力图图例
+          </h3>
+          <div class="legend">
+            <div class="legend__item">
+              <span class="legend__color" style="background: #10b981"></span>
+              <span class="legend__text">空闲 < 30%</span>
+            </div>
+            <div class="legend__item">
+              <span class="legend__color" style="background: #f59e0b"></span>
+              <span class="legend__text">适中 30-70%</span>
+            </div>
+            <div class="legend__item">
+              <span class="legend__color" style="background: #f97316"></span>
+              <span class="legend__text">较满 70-90%</span>
+            </div>
+            <div class="legend__item">
+              <span class="legend__color" style="background: #ef4444"></span>
+              <span class="legend__text">已满 > 90%</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="sidebar__footer">
+          <div class="sidebar__tip">
+            💡 提示：点击货位查看详情，拖拽卡片入库
+          </div>
+        </div>
+      </aside>
+
+      <!-- 中间主工作区 -->
+      <main class="content">
+        <div class="content__header">
+          <h2>货架布局</h2>
+          <div class="content__stats">
+            <div class="stat">
+              <span class="stat__label">货架</span>
+              <span class="stat__value" id="rackCount">0</span>
+            </div>
+            <div class="stat">
+              <span class="stat__label">货位</span>
+              <span class="stat__value" id="locationCount">0</span>
+            </div>
+            <div class="stat">
+              <span class="stat__label">产品</span>
+              <span class="stat__value" id="productCount">0</span>
+            </div>
+          </div>
+        </div>
+        <div class="rack-grid" id="rackGrid"></div>
+      </main>
+
+      <!-- 右侧面板 -->
+      <aside class="right-panel">
+        <!-- 入库表单 -->
+        <div class="panel">
+          <h3 class="panel__title">
+            <span class="panel__icon">📥</span>
+            产品入库
+          </h3>
+          <form id="inboundForm" class="form">
+            <div class="form-group">
+              <label for="productName">产品名称 *</label>
+              <input type="text" id="productName" name="productName" class="input" placeholder="例如：十字螺丝刀" required>
+            </div>
+            <div class="form-group">
+              <label for="productSpec">规格型号</label>
+              <input type="text" id="productSpec" name="productSpec" class="input" placeholder="例如：PH2×150mm">
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="productQty">入库数量 *</label>
+                <input type="number" id="productQty" name="productQty" class="input" min="1" placeholder="数量" required>
+              </div>
+              <div class="form-group">
+                <label for="warnThreshold">预警阈值</label>
+                <input type="number" id="warnThreshold" name="warnThreshold" class="input" min="1" value="5" placeholder="5">
+              </div>
+            </div>
+            <button type="submit" class="btn btn--primary btn--block">
+              <span class="btn__icon">➕</span> 添加到待入库
+            </button>
+          </form>
+        </div>
+
+        <!-- 待入库卡片 -->
+        <div class="panel">
+          <h3 class="panel__title">
+            <span class="panel__icon">📦</span>
+            待入库货物
+            <span class="panel__hint">拖拽到货位</span>
+          </h3>
+          <div class="pending-inbound" id="pendingInbound">
+            <div class="empty-hint">
+              填写上方入库表单，生成待入库卡片
+            </div>
+          </div>
+        </div>
+
+        <!-- 货位详情 -->
+        <div class="panel" id="locationDetail" style="display: none;">
+          <div class="panel__header">
+            <h3 class="panel__title">
+              <span class="panel__icon">📍</span>
+              货位详情
+            </h3>
+            <button class="panel__close" id="closeDetailBtn">×</button>
+          </div>
+          <div class="detail">
+            <!-- 动态内容 -->
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script src="js/storage.js"></script>
+  <script src="js/storage-manager.js"></script>
+  <script src="js/drag.js"></script>
+  <script src="js/export.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
